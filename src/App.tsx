@@ -44,6 +44,25 @@ export function App() {
     }
 
     const musicFallbackTimer = window.setTimeout(() => setMusicReady(true), 8000);
+
+    return () => {
+      window.clearTimeout(musicFallbackTimer);
+      window.removeEventListener('load', markPageReady);
+      clearTimers();
+    };
+  }, []);
+
+  const loadingProgress = Math.min(
+    100,
+    12 +
+      (pageReady ? 28 : 0) +
+      (sceneReady ? 42 : 0) +
+      (musicReady ? 18 : 0),
+  );
+
+  useEffect(() => {
+    if (loadingProgress < 100) return;
+
     const autoClickTimer = window.setTimeout(() => {
       const x = Math.max(0, Math.floor(window.innerWidth / 2));
       const y = Math.max(0, Math.floor(window.innerHeight / 2));
@@ -63,23 +82,10 @@ export function App() {
       target.dispatchEvent(new MouseEvent('mousedown', eventInit));
       target.dispatchEvent(new MouseEvent('mouseup', eventInit));
       target.dispatchEvent(new MouseEvent('click', eventInit));
-    }, 6000);
+    }, 1000);
 
-    return () => {
-      window.clearTimeout(autoClickTimer);
-      window.clearTimeout(musicFallbackTimer);
-      window.removeEventListener('load', markPageReady);
-      clearTimers();
-    };
-  }, []);
-
-  const loadingProgress = Math.min(
-    100,
-    12 +
-      (pageReady ? 28 : 0) +
-      (sceneReady ? 42 : 0) +
-      (musicReady ? 18 : 0),
-  );
+    return () => window.clearTimeout(autoClickTimer);
+  }, [loadingProgress]);
 
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);
