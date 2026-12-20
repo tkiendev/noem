@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD_MAP_SCALE } from './worldConfig';
 
 export interface CabinHandle {
   group: THREE.Group;
@@ -933,9 +934,124 @@ export function buildWinterPath(): THREE.Group {
 }
 
 /**
- * Rừng thông 52 cây nhiều kích cỡ phân tầng tự nhiên từ gần đến xa,
+ * Rừng thông nhiều kích cỡ phân tầng tự nhiên từ gần đến xa,
  * những cây gần trung tâm & ven đường được trang trí đèn LED vàng ấm và quả châu.
  */
+interface SurroundingTreePosition {
+  x: number;
+  z: number;
+  y: number;
+  scale: number;
+  rotation: number;
+}
+
+function buildDistantTreeImages(
+  treePositions: SurroundingTreePosition[],
+): THREE.Mesh {
+  const atlas = document.createElement('canvas');
+  atlas.width = 512;
+  atlas.height = 256;
+  const context = atlas.getContext('2d');
+  if (!context) {
+    throw new Error('Unable to create the distant tree image texture.');
+  }
+
+  const variants = [
+    { dark: '#17382f', light: '#3e6850', width: 0.9 },
+    { dark: '#1b3d34', light: '#4b7057', width: 1.04 },
+    { dark: '#183a34', light: '#3c6250', width: 0.97 },
+    { dark: '#1b3b31', light: '#4c6b52', width: 1.08 },
+  ];
+
+  variants.forEach((variant, index) => {
+    const centerX = index * 128 + 64;
+    const foliage = context.createLinearGradient(0, 0, 0, 256);
+    foliage.addColorStop(0, variant.light);
+    foliage.addColorStop(1, variant.dark);
+    context.fillStyle = foliage;
+
+    context.save();
+    context.translate(centerX, 0);
+    for (let tier = 0; tier < 5; tier++) {
+      const top = 8 + tier * 42;
+      const width = (14 + tier * 9) * variant.width;
+      context.beginPath();
+      context.moveTo(0, top);
+      context.lineTo(width, top + 36);
+      context.lineTo(width * 0.54, top + 33);
+      context.lineTo(width, top + 62);
+      context.lineTo(-width, top + 62);
+      context.lineTo(-width * 0.54, top + 33);
+      context.lineTo(-width, top + 36);
+      context.closePath();
+      context.fill();
+
+      context.beginPath();
+      context.moveTo(-width * 0.52, top + 34);
+      context.lineTo(0, top + 41);
+      context.lineTo(width * 0.52, top + 34);
+      context.strokeStyle = 'rgba(220, 235, 235, 0.36)';
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
+    context.fillStyle = '#35453f';
+    context.fillRect(-3, 224, 6, 32);
+    context.restore();
+  });
+
+  const texture = new THREE.CanvasTexture(atlas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const positions = new Float32Array(treePositions.length * 12);
+  const uvs = new Float32Array(treePositions.length * 8);
+  const indices = new Uint16Array(treePositions.length * 6);
+
+  treePositions.forEach((tree, index) => {
+    const angle = Math.atan2(tree.z, tree.x);
+    const height = 4.05 * tree.scale;
+    const halfWidth = 1.5 * tree.scale;
+    const tangentX = -Math.sin(angle);
+    const tangentZ = Math.cos(angle);
+    const vertex = index * 4;
+    const positionOffset = vertex * 3;
+    const uvOffset = vertex * 2;
+    const variant = index % variants.length;
+    const u0 = (variant * 128 + 1) / atlas.width;
+    const u1 = ((variant + 1) * 128 - 1) / atlas.width;
+
+    positions.set(
+      [
+        tree.x - tangentX * halfWidth, tree.y, tree.z - tangentZ * halfWidth,
+        tree.x + tangentX * halfWidth, tree.y, tree.z + tangentZ * halfWidth,
+        tree.x + tangentX * halfWidth, tree.y + height, tree.z + tangentZ * halfWidth,
+        tree.x - tangentX * halfWidth, tree.y + height, tree.z - tangentZ * halfWidth,
+      ],
+      positionOffset,
+    );
+    uvs.set([u0, 0, u1, 0, u1, 1, u0, 1], uvOffset);
+    indices.set(
+      [vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3],
+      index * 6,
+    );
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeVertexNormals();
+
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  return new THREE.Mesh(geometry, material);
+}
+
 export function buildSurroundingTrees(): THREE.Group {
   const forest = new THREE.Group();
 
@@ -1121,22 +1237,24 @@ export function buildSurroundingTrees(): THREE.Group {
     forest.add(tree);
   });
 
-  const outerTreePositions: Array<{
-    x: number;
-    z: number;
-    y: number;
-    scale: number;
-    rotation: number;
-  }> = [];
+  const outerTreePositions: SurroundingTreePosition[] = [];
+  const distantTreePositions: SurroundingTreePosition[] = [];
   let treeIndex = 0;
   let outerRingIndex = 0;
-  for (let ring = 42; ring <= 504; ring += 9) {
-    const count = Math.round((Math.PI * 2 * ring) / 20);
+  const addOuterTreeRing = (
+    ring: number,
+    treeSpacing: number,
+    scaleBase: number,
+    scaleVariation: number,
+    useTreeImages: boolean,
+  ) => {
+    const count = Math.round((Math.PI * 2 * ring) / treeSpacing);
     for (let i = 0; i < count; i++) {
       const angle =
         (i / count) * Math.PI * 2 +
         (outerRingIndex % 2) * (Math.PI / count);
-      const radius = ring + Math.sin(i * 12.9898 + ring) * 1.2;
+      const radius =
+        (ring + Math.sin(i * 12.9898 + ring) * 1.2) * WORLD_MAP_SCALE;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       if (Math.abs(x) > 354 || Math.abs(z) > 354) continue;
@@ -1144,16 +1262,31 @@ export function buildSurroundingTrees(): THREE.Group {
       const y =
         Math.sin(x * 0.14) * Math.cos(z * 0.13) * 1.1 +
         Math.sin(x * 0.36 + z * 0.28) * 0.28;
-      outerTreePositions.push({
+      const position = {
         x,
         z,
         y,
-        scale: 1.25 + ((treeIndex * 13) % 8) * 0.085,
+        scale: scaleBase + ((treeIndex * 13) % 8) * scaleVariation,
         rotation: (treeIndex * 2.399) % (Math.PI * 2),
-      });
+      };
+      (useTreeImages ? distantTreePositions : outerTreePositions).push(position);
       treeIndex++;
     }
     outerRingIndex++;
+  };
+
+  for (let ring = 42; ring <= 144; ring += 9) {
+    const isDistantRing = ring >= 108;
+    addOuterTreeRing(
+      ring,
+      20,
+      1.25,
+      0.085,
+      isDistantRing,
+    );
+  }
+  for (let ring = 156; ring <= 228; ring += 36) {
+    addOuterTreeRing(ring, 54, 1.25, 0.085, true);
   }
 
   const treeCount = outerTreePositions.length;
@@ -1270,6 +1403,8 @@ export function buildSurroundingTrees(): THREE.Group {
   });
   branchInstances.instanceMatrix.needsUpdate = true;
   forest.add(trunkInstances, ...leafInstances, ...snowInstances, branchInstances);
+  forest.add(buildDistantTreeImages(distantTreePositions));
 
   return forest;
 }
+

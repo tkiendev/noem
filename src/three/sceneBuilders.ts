@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { ThemeConfig } from "../types/christmas";
+import { WORLD_MAP_SCALE } from "./worldConfig";
 
 export function createSnowflakeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -203,13 +204,18 @@ export function createSnowSurfaceTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(112, 112);
+  texture.repeat.set(112 * WORLD_MAP_SCALE, 112 * WORLD_MAP_SCALE);
   texture.needsUpdate = true;
   return texture;
 }
 
 export function buildSnowGround(): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(720, 720, 240, 240);
+  const geo = new THREE.PlaneGeometry(
+    720 * WORLD_MAP_SCALE,
+    720 * WORLD_MAP_SCALE,
+    240,
+    240,
+  );
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -338,6 +344,7 @@ export function buildDistantMountains(): THREE.Group {
     }
   });
 
+  mountains.scale.setScalar(WORLD_MAP_SCALE);
   return mountains;
 }
 
