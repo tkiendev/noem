@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Volume2 } from 'lucide-react';
 
 interface YTPlayer {
   playVideo: () => void;
@@ -50,36 +51,42 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
   const playerRef = useRef<YTPlayer | null>(null);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const [needsUserGesture, setNeedsUserGesture] = useState(false);
   onReadyRef.current = onReady;
   onErrorRef.current = onError;
+
+  const enableAudio = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return;
+
+    player.unMute();
+    player.setVolume(80);
+    player.playVideo();
+    setNeedsUserGesture(false);
+    window.removeEventListener('pointerdown', enableAudio);
+    window.removeEventListener('keydown', enableAudio);
+    window.removeEventListener('touchstart', enableAudio);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
     let checkTimer: number | null = null;
-
-    const unlockAudio = () => {
-      const player = playerRef.current;
-      if (!player) return;
-      try {
-        player.unMute();
-        player.setVolume(80);
-        player.playVideo();
-      } catch {
-        // Bỏ qua nếu player chưa sẵn sàng
-      }
-      cleanupGestureListeners();
-    };
+    let gestureListenersBound = false;
 
     const cleanupGestureListeners = () => {
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('touchstart', unlockAudio);
+      if (!gestureListenersBound) return;
+      gestureListenersBound = false;
+      window.removeEventListener('pointerdown', enableAudio);
+      window.removeEventListener('keydown', enableAudio);
+      window.removeEventListener('touchstart', enableAudio);
     };
 
     const bindGestureListeners = () => {
-      window.addEventListener('pointerdown', unlockAudio, { passive: true });
-      window.addEventListener('keydown', unlockAudio, { passive: true });
-      window.addEventListener('touchstart', unlockAudio, { passive: true });
+      if (gestureListenersBound) return;
+      gestureListenersBound = true;
+      window.addEventListener('pointerdown', enableAudio, { passive: true });
+      window.addEventListener('keydown', enableAudio, { passive: true });
+      window.addEventListener('touchstart', enableAudio, { passive: true });
     };
 
     const initPlayer = () => {
@@ -104,23 +111,25 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
           onReady: (event) => {
             if (disposed) return;
             const player = event.target;
+            bindGestureListeners();
             player.setVolume(80);
             player.unMute();
             player.playVideo();
             onReadyRef.current?.();
 
-            // Kiểm tra sau 600ms xem trình duyệt có cho phép autoplay có tiếng không
+            // Chờ trình duyệt quyết định autoplay có tiếng trước khi yêu cầu tương tác.
             checkTimer = window.setTimeout(() => {
               if (disposed) return;
               const state = player.getPlayerState();
               const isPlaying = state === 1;
               if (!isPlaying || player.isMuted()) {
-                // Phát nền muted trước để nhạc chạy ngay, và bật tiếng ngay khi người dùng chạm vào trang
                 player.mute();
                 player.playVideo();
-                bindGestureListeners();
+                setNeedsUserGesture(true);
+              } else {
+                cleanupGestureListeners();
               }
-            }, 600);
+            }, 1000);
           },
           onStateChange: (event) => {
             if (disposed) return;
@@ -171,7 +180,7 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
       }
       playerRef.current = null;
     };
-  }, [videoId]);
+  }, [enableAudio, videoId]);
 
   return (
     <>
@@ -179,6 +188,16 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
       <div className="yt-hidden-player" aria-hidden="true">
         <div ref={containerRef} />
       </div>
+      {needsUserGesture && (
+        <button
+          type="button"
+          className="audio-unlock-toast"
+          onClick={enableAudio}
+        >
+          <Volume2 size={16} />
+          <span>Nhấn để bật âm thanh</span>
+        </button>
+      )}
     </>
   );
 }
