@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 
 interface YTPlayer {
   playVideo: () => void;
@@ -42,52 +42,90 @@ declare global {
 
 interface YouTubeMusicPlayerProps {
   videoId: string;
+  autoStart: boolean;
   onReady?: () => void;
   onError?: () => void;
 }
 
-export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPlayerProps) {
+export function YouTubeMusicPlayer({
+  videoId,
+  autoStart,
+  onReady,
+  onError,
+}: YouTubeMusicPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
   const [needsUserGesture, setNeedsUserGesture] = useState(false);
+  const [audioError, setAudioError] = useState(false);
+  const [isAudioEnabled, setIsAudioEnabled] = useState(false);
   onReadyRef.current = onReady;
   onErrorRef.current = onError;
 
+  const attemptPlayback = useCallback((fromUserGesture: boolean) => {
+    try {
+      const player = playerRef.current;
+      if (!player) {
+        setAudioError(true);
+        return;
+      }
+
+      player.unMute();
+      player.setVolume(80);
+      player.playVideo();
+
+      setAudioError(false);
+      if (fromUserGesture) {
+        setIsAudioEnabled(true);
+        setNeedsUserGesture(false);
+      }
+    } catch (error) {
+      console.error('Unable to start audio playback.', error);
+      setAudioError(true);
+    }
+  }, []);
+
   const enableAudio = useCallback(() => {
     const player = playerRef.current;
-    if (!player) return;
+    if (!player) {
+      setAudioError(true);
+      return;
+    }
 
-    player.unMute();
-    player.setVolume(80);
-    player.playVideo();
-    setNeedsUserGesture(false);
-    window.removeEventListener('pointerdown', enableAudio);
-    window.removeEventListener('keydown', enableAudio);
-    window.removeEventListener('touchstart', enableAudio);
-  }, []);
+    if (isAudioEnabled) {
+      player.mute();
+      setIsAudioEnabled(false);
+      setNeedsUserGesture(false);
+      return;
+    }
+
+    attemptPlayback(true);
+  }, [attemptPlayback, isAudioEnabled]);
+
+  useEffect(() => {
+    if (!autoStart) return;
+
+    let verifyTimer: number | null = null;
+    const autoStartTimer = window.setTimeout(() => {
+      attemptPlayback(false);
+      verifyTimer = window.setTimeout(() => {
+        const player = playerRef.current;
+        const isPlayingWithSound =
+          !!player && player.getPlayerState() === 1 && !player.isMuted();
+        setIsAudioEnabled(isPlayingWithSound);
+        setNeedsUserGesture(!isPlayingWithSound);
+      }, 700);
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(autoStartTimer);
+      if (verifyTimer !== null) window.clearTimeout(verifyTimer);
+    };
+  }, [attemptPlayback, autoStart]);
 
   useEffect(() => {
     let disposed = false;
-    let checkTimer: number | null = null;
-    let gestureListenersBound = false;
-
-    const cleanupGestureListeners = () => {
-      if (!gestureListenersBound) return;
-      gestureListenersBound = false;
-      window.removeEventListener('pointerdown', enableAudio);
-      window.removeEventListener('keydown', enableAudio);
-      window.removeEventListener('touchstart', enableAudio);
-    };
-
-    const bindGestureListeners = () => {
-      if (gestureListenersBound) return;
-      gestureListenersBound = true;
-      window.addEventListener('pointerdown', enableAudio, { passive: true });
-      window.addEventListener('keydown', enableAudio, { passive: true });
-      window.addEventListener('touchstart', enableAudio, { passive: true });
-    };
 
     const initPlayer = () => {
       if (disposed || !containerRef.current || !window.YT?.Player) return;
@@ -111,38 +149,21 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
           onReady: (event) => {
             if (disposed) return;
             const player = event.target;
-            bindGestureListeners();
             player.setVolume(80);
-            player.unMute();
+            player.mute();
             player.playVideo();
             onReadyRef.current?.();
-
-            // Chờ trình duyệt quyết định autoplay có tiếng trước khi yêu cầu tương tác.
-            checkTimer = window.setTimeout(() => {
-              if (disposed) return;
-              const state = player.getPlayerState();
-              const isPlaying = state === 1;
-              if (!isPlaying || player.isMuted()) {
-                player.mute();
-                player.playVideo();
-                setNeedsUserGesture(true);
-              } else {
-                cleanupGestureListeners();
-              }
-            }, 1000);
           },
           onStateChange: (event) => {
-            if (disposed) return;
-            // Nếu video kết thúc, phát lại
-            if (event.data === 0) {
+            if (!disposed && event.data === 0) {
               event.target.playVideo();
             }
           },
           onError: (event) => {
-            if (disposed) return;
-            // Mã lỗi 101 / 150 nghĩa là video bị chủ sở hữu tắt tính năng nhúng ngoài YouTube
-            if (event.data === 101 || event.data === 150 || event.data === 100) {
-              onErrorRef.current?.();
+            if (!disposed) {
+              if (event.data === 101 || event.data === 150 || event.data === 100) {
+                onErrorRef.current?.();
+              }
             }
           },
         },
@@ -171,8 +192,6 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
 
     return () => {
       disposed = true;
-      if (checkTimer !== null) window.clearTimeout(checkTimer);
-      cleanupGestureListeners();
       try {
         playerRef.current?.destroy();
       } catch {
@@ -180,22 +199,34 @@ export function YouTubeMusicPlayer({ videoId, onReady, onError }: YouTubeMusicPl
       }
       playerRef.current = null;
     };
-  }, [enableAudio, videoId]);
+  }, [attemptPlayback, videoId]);
 
   return (
     <>
-      {/* Trình phát YouTube ẩn nhưng giữ kích thước hợp lệ để trình duyệt cho phép phát nhạc nền */}
       <div className="yt-hidden-player" aria-hidden="true">
         <div ref={containerRef} />
       </div>
-      {needsUserGesture && (
+      {(autoStart || needsUserGesture) && (
         <button
           type="button"
           className="audio-unlock-toast"
           onClick={enableAudio}
+          title={
+            audioError
+              ? 'Thử phát âm thanh YouTube lại'
+              : isAudioEnabled
+                ? 'Tắt âm thanh YouTube'
+                : 'Phát âm thanh YouTube'
+          }
+          aria-label={
+            audioError
+              ? 'Thử phát âm thanh YouTube lại'
+              : isAudioEnabled
+                ? 'Tắt âm thanh YouTube'
+                : 'Phát âm thanh YouTube'
+          }
         >
-          <Volume2 size={16} />
-          <span>Nhấn để bật âm thanh</span>
+          {isAudioEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
       )}
     </>

@@ -1299,22 +1299,20 @@ body,
 
 .audio-unlock-toast {
   position: fixed;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
   z-index: 65;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 15px;
-  border-radius: 999px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid rgba(253, 230, 138, 0.42);
   background: rgba(9, 17, 34, 0.72);
   backdrop-filter: blur(12px);
   color: #fef3c7;
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
   cursor: pointer;
   animation: pulseSoft 2s ease-in-out infinite;
 }

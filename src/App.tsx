@@ -56,33 +56,6 @@ export function App() {
       (musicReady ? 18 : 0),
   );
 
-  useEffect(() => {
-    if (loadingProgress < 100) return;
-
-    const autoClickTimer = window.setTimeout(() => {
-      const x = Math.max(0, Math.floor(window.innerWidth / 2));
-      const y = Math.max(0, Math.floor(window.innerHeight / 2));
-      const target =
-        document.elementFromPoint(x, y) ??
-        document.body ??
-        document.documentElement;
-      const eventInit = {
-        bubbles: true,
-        cancelable: true,
-        view: window,
-        clientX: x,
-        clientY: y,
-      };
-
-      target.dispatchEvent(new PointerEvent('pointerdown', eventInit));
-      target.dispatchEvent(new MouseEvent('mousedown', eventInit));
-      target.dispatchEvent(new MouseEvent('mouseup', eventInit));
-      target.dispatchEvent(new MouseEvent('click', eventInit));
-    }, 1000);
-
-    return () => window.clearTimeout(autoClickTimer);
-  }, [loadingProgress]);
-
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);
     setIsPanningScene(true);
@@ -107,6 +80,7 @@ export function App() {
       {/* Trình phát bài hát YouTube chạy ngay khi vào trang */}
       <YouTubeMusicPlayer
         videoId={YOUTUBE_VIDEO_ID}
+        autoStart={loadingProgress >= 100}
         onReady={() => setMusicReady(true)}
         onError={() => setMusicReady(true)}
       />
