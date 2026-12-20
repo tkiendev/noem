@@ -6,6 +6,155 @@ export interface CabinHandle {
   smokeParticles: THREE.Sprite[];
   fireplaceFlames: THREE.Mesh[];
   fireplaceGlow: THREE.PointLight;
+  cat: CabinCatHandle;
+}
+
+export interface CabinCatHandle {
+  group: THREE.Group;
+  body: THREE.Mesh;
+  head: THREE.Group;
+  legs: THREE.Mesh[];
+  tail: THREE.Group;
+}
+
+function buildCabinCat(): CabinCatHandle {
+  const group = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({
+    color: 0xc57942,
+    roughness: 0.88,
+  });
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xf0d4b0,
+    roughness: 0.92,
+  });
+  const innerEarMat = new THREE.MeshStandardMaterial({
+    color: 0xd98b82,
+    roughness: 0.85,
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1b1715 });
+  const noseMat = new THREE.MeshStandardMaterial({
+    color: 0xd96f78,
+    roughness: 0.65,
+  });
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: 0x9f263c,
+    roughness: 0.7,
+  });
+
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 18, 14),
+    furMat,
+  );
+  body.position.set(0, 0.32, -0.12);
+  body.scale.set(0.38, 0.25, 0.62);
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.43, 0.42);
+  const headMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.23, 16, 12),
+    furMat,
+  );
+  headMesh.castShadow = true;
+  head.add(headMesh);
+
+  [-1, 1].forEach((side) => {
+    const ear = new THREE.Mesh(
+      new THREE.ConeGeometry(0.085, 0.19, 7),
+      furMat,
+    );
+    ear.position.set(side * 0.14, 0.17, 0);
+    ear.rotation.z = -side * 0.18;
+    const innerEar = new THREE.Mesh(
+      new THREE.ConeGeometry(0.044, 0.11, 6),
+      innerEarMat,
+    );
+    innerEar.position.set(side * 0.14, 0.17, 0.035);
+    innerEar.rotation.z = -side * 0.18;
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.031, 8, 8),
+      eyeMat,
+    );
+    eye.position.set(side * 0.085, 0.035, 0.19);
+    const cheek = new THREE.Mesh(
+      new THREE.SphereGeometry(0.067, 10, 8),
+      creamMat,
+    );
+    cheek.position.set(side * 0.052, -0.06, 0.19);
+    head.add(ear, innerEar, eye, cheek);
+  });
+
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 8, 8),
+    noseMat,
+  );
+  nose.position.set(0, -0.035, 0.251);
+  head.add(nose);
+  const whiskerMat = new THREE.LineBasicMaterial({ color: 0xf3e7d8 });
+  [-1, 1].forEach((side) => {
+    const whiskers = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(side * 0.08, -0.07, 0.205),
+      new THREE.Vector3(side * 0.3, -0.04, 0.2),
+      new THREE.Vector3(side * 0.34, -0.1, 0.19),
+    ]);
+    head.add(new THREE.Line(whiskers, whiskerMat));
+  });
+
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.19, 0.035, 7, 18),
+    collarMat,
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, -0.16, 0.02);
+  const bell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 8, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xf5c542,
+      metalness: 0.62,
+      roughness: 0.28,
+    }),
+  );
+  bell.position.set(0, -0.19, 0.21);
+  head.add(collar, bell);
+  group.add(head);
+
+  const legGeo = new THREE.CylinderGeometry(0.065, 0.08, 0.3, 8);
+  const pawGeo = new THREE.SphereGeometry(0.082, 9, 8);
+  const legs: THREE.Mesh[] = [];
+  [
+    [-0.23, 0.27],
+    [0.23, 0.27],
+    [-0.23, -0.48],
+    [0.23, -0.48],
+  ].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(legGeo, furMat);
+    leg.position.set(x, 0.14, z);
+    leg.scale.y = 0.7;
+    leg.castShadow = true;
+    const paw = new THREE.Mesh(pawGeo, creamMat);
+    paw.position.set(x, 0.045, z + 0.025);
+    group.add(leg, paw);
+    legs.push(leg);
+  });
+
+  const tail = new THREE.Group();
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-0.2, 0.06, -0.18),
+    new THREE.Vector3(-0.31, 0.25, -0.28),
+    new THREE.Vector3(-0.24, 0.42, -0.3),
+  ]);
+  const tailMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(tailCurve, 14, 0.055, 7, false),
+    furMat,
+  );
+  tailMesh.castShadow = true;
+  tail.position.set(0, 0.3, -0.58);
+  tail.add(tailMesh);
+  group.add(tail);
+
+  return { group, body, head, legs, tail };
 }
 
 export interface FrozenLakeHandle {
@@ -1009,9 +1158,14 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
     smokeParticles.push(puff);
   }
 
+  const cat = buildCabinCat();
+  cat.group.position.set(0.58, 0.45, 1.65);
+  cat.group.scale.setScalar(0.48);
+  group.add(cat.group);
+
   group.position.set(-5.9, 0, -4.6);
   group.rotation.y = 0.62;
-  return { group, smokeParticles, fireplaceFlames, fireplaceGlow };
+  return { group, smokeParticles, fireplaceFlames, fireplaceGlow, cat };
 }
 
 /**
@@ -1220,6 +1374,16 @@ function buildDistantTreeImages(
 
     context.save();
     context.translate(centerX, 0);
+    context.beginPath();
+    context.rect(-64, 0, 128, 256);
+    context.clip();
+    const glow = context.createRadialGradient(0, 144, 6, 0, 144, 62);
+    glow.addColorStop(0, 'rgba(177, 225, 188, 0.18)');
+    glow.addColorStop(0.62, 'rgba(177, 225, 188, 0.1)');
+    glow.addColorStop(1, 'rgba(177, 225, 188, 0)');
+    context.fillStyle = glow;
+    context.fillRect(-64, 76, 128, 136);
+
     for (let tier = 0; tier < 5; tier++) {
       const top = 8 + tier * 42;
       const width = (14 + tier * 9) * variant.width;
@@ -1527,14 +1691,14 @@ export function buildSurroundingTrees(): THREE.Group {
     const isDistantRing = ring >= 108;
     addOuterTreeRing(
       ring,
-      20,
+      16,
       1.25,
       0.085,
       isDistantRing,
     );
   }
-  for (let ring = 156; ring <= 228; ring += 36) {
-    addOuterTreeRing(ring, 54, 1.25, 0.085, true);
+  for (let ring = 156; ring <= 336; ring += 36) {
+    addOuterTreeRing(ring, 42, 1.25, 0.085, true);
   }
 
   const treeCount = outerTreePositions.length;

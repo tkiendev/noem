@@ -298,9 +298,9 @@ export function buildDistantMountains(): THREE.Group {
   };
 
   const ridgeLayers = [
-    { count: 15, distance: 530, height: 29, radius: 17, phase: 0 },
-    { count: 13, distance: 460, height: 24, radius: 15, phase: 0.18 },
-    { count: 11, distance: 390, height: 19, radius: 12, phase: 0.42 },
+    { count: 15, distance: 350, height: 29, radius: 17, phase: 0 },
+    { count: 13, distance: 320, height: 24, radius: 15, phase: 0.18 },
+    { count: 11, distance: 290, height: 19, radius: 12, phase: 0.42 },
   ];
 
   ridgeLayers.forEach((ridge, layer) => {

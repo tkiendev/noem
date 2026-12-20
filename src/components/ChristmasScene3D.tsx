@@ -24,6 +24,7 @@ import {
   buildSurroundingTrees,
   buildWinterPath,
 } from '../three/environmentBuilders';
+import { audioEngine } from '../utils/audioEngine';
 
 interface ChristmasScene3DProps {
   theme: ThemeConfig;
@@ -79,7 +80,7 @@ type CameraPhase =
   | 'panning_to_house'
   | 'free';
 
-const TREE_CAMERA_POS = new THREE.Vector3(1.4, 4.7, 15.4);
+const TREE_CAMERA_POS = new THREE.Vector3(1.6, 4.86, 17.0);
 const TREE_CAMERA_TARGET = new THREE.Vector3(-0.6, 3.1, -0.5);
 const HOUSE_CAMERA_POS = new THREE.Vector3(1.6, 5.6, 4.9);
 const HOUSE_CAMERA_TARGET = new THREE.Vector3(-5.9, 1.4, -4.6);
@@ -445,6 +446,8 @@ export function ChristmasScene3D({
     let panFiredFireworks = false;
     let isSnowmanWaving = false;
     let snowmanWaveElapsed = 0;
+    let isCatInteracting = false;
+    let catInteractionElapsed = 0;
     let isHouseOrbiting = false;
     const wavingArmBaseRotation = snowman.wavingArm.rotation.z;
     const panStartPos = new THREE.Vector3(0, 2.5, 11.4);
@@ -464,18 +467,26 @@ export function ChristmasScene3D({
       sceneRaycaster.setFromCamera(scenePointer, camera);
 
       const targets = [
+        { type: 'cat' as const, object: cabin.cat.group },
         { type: 'snowman' as const, object: snowman.group },
         { type: 'tree' as const, object: tree.group },
         { type: 'house' as const, object: cabin.group },
       ];
-      const hits: Array<{ type: 'snowman' | 'tree' | 'house'; distance: number }> = [];
+      const hits: Array<{
+        type: 'cat' | 'snowman' | 'tree' | 'house';
+        distance: number;
+      }> = [];
       targets.forEach(({ type, object }) => {
         const hit = sceneRaycaster.intersectObject(object, true)[0];
         if (hit) hits.push({ type, distance: hit.distance });
       });
       hits.sort((a, b) => a.distance - b.distance);
 
-      if (hits[0]?.type === 'snowman') {
+      if (hits[0]?.type === 'cat') {
+        isCatInteracting = true;
+        catInteractionElapsed = 0;
+        audioEngine.playCatMeow();
+      } else if (hits[0]?.type === 'snowman') {
         isSnowmanWaving = true;
         snowmanWaveElapsed = 0;
       } else if (hits[0]?.type === 'tree') {
@@ -661,6 +672,43 @@ export function ChristmasScene3D({
             Math.sin(snowmanWaveElapsed * 18) * envelope * 0.28;
         }
       }
+
+      let catPose = 0;
+      if (isCatInteracting) {
+        catInteractionElapsed += dt;
+        const riseDuration = 0.32;
+        const fallStart = riseDuration + 2;
+        const totalDuration = fallStart + 0.36;
+
+        if (catInteractionElapsed >= totalDuration) {
+          isCatInteracting = false;
+        } else if (catInteractionElapsed < riseDuration) {
+          catPose = THREE.MathUtils.smoothstep(
+            catInteractionElapsed,
+            0,
+            riseDuration,
+          );
+        } else if (catInteractionElapsed < fallStart) {
+          catPose = 1;
+        } else {
+          catPose =
+            1 -
+            THREE.MathUtils.smoothstep(
+              catInteractionElapsed,
+              fallStart,
+              totalDuration,
+            );
+        }
+      }
+      cabin.cat.body.position.y = 0.32 + catPose * 0.2;
+      cabin.cat.body.scale.y = 0.25 + catPose * 0.12;
+      cabin.cat.head.position.y = 0.43 + catPose * 0.22;
+      cabin.cat.legs.forEach((leg) => {
+        leg.position.y = 0.14 + catPose * 0.06;
+        leg.scale.y = 0.7 + catPose * 0.6;
+      });
+      cabin.cat.tail.rotation.x =
+        Math.sin(elapsedSec * 7) * catPose * 0.12;
 
       cabin.smokeParticles.forEach((puff) => {
         const offset = (puff.userData.offset as number) || 0;

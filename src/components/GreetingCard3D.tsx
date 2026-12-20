@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react';
-import { Sparkles, X, BookOpen, Eye, PenLine } from 'lucide-react';
+import { Sparkles, X, BookOpen } from 'lucide-react';
 import type { GreetingData, ThemeConfig } from '../types/christmas';
 
 interface GreetingCard3DProps {
@@ -9,7 +9,6 @@ interface GreetingCard3DProps {
   onToggleFlip: () => void;
   onHideCard: () => void;
   onTriggerMagic: () => void;
-  onOpenCustomize: () => void;
 }
 
 export function GreetingCard3D({
@@ -19,7 +18,6 @@ export function GreetingCard3D({
   onToggleFlip,
   onHideCard,
   onTriggerMagic,
-  onOpenCustomize,
 }: GreetingCard3DProps) {
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
@@ -59,14 +57,6 @@ export function GreetingCard3D({
                 <button
                   type="button"
                   className="mini-icon-btn"
-                  onClick={onOpenCustomize}
-                  title="Chỉnh sửa lời chúc"
-                >
-                  <PenLine size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="mini-icon-btn"
                   onClick={onHideCard}
                   title="Thu gọn để ngắm cảnh 3D"
                 >
@@ -96,17 +86,17 @@ export function GreetingCard3D({
                 type="button"
                 className="card-action-link"
                 onClick={onToggleFlip}
+                title="Đóng bìa thiệp"
+                aria-label="Đóng bìa thiệp"
               >
                 <BookOpen size={14} />
-                <span>Đóng bìa thiệp</span>
               </button>
               <button
                 type="button"
                 className="card-action-link card-action-link--primary"
                 onClick={onHideCard}
               >
-                <Eye size={14} />
-                <span>Ngắm không gian 3D</span>
+                <span>Ngắm cây thông</span>
               </button>
             </div>
           </div>

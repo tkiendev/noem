@@ -140,6 +140,50 @@ class ChristmasAudioEngine {
     });
   }
 
+  public playCatMeow(): void {
+    const ctx = this.ensureContext();
+    if (!this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const voice = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const overtoneGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const envelope = ctx.createGain();
+
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(620, now);
+    voice.frequency.exponentialRampToValueAtTime(880, now + 0.13);
+    voice.frequency.exponentialRampToValueAtTime(430, now + 0.68);
+
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(1240, now);
+    overtone.frequency.exponentialRampToValueAtTime(1760, now + 0.13);
+    overtone.frequency.exponentialRampToValueAtTime(860, now + 0.68);
+    overtoneGain.gain.setValueAtTime(0.16, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1500, now);
+    filter.frequency.linearRampToValueAtTime(2050, now + 0.14);
+    filter.frequency.linearRampToValueAtTime(950, now + 0.68);
+
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.linearRampToValueAtTime(0.58, now + 0.04);
+    envelope.gain.setValueAtTime(0.42, now + 0.24);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.76);
+
+    voice.connect(filter);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(filter);
+    filter.connect(envelope);
+    envelope.connect(this.masterGain);
+
+    voice.start(now);
+    overtone.start(now);
+    voice.stop(now + 0.8);
+    overtone.stop(now + 0.8);
+  }
+
   private scheduleNextNote(): void {
     if (!this.isPlaying) return;
 

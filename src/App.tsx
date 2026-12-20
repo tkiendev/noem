@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MailOpen } from 'lucide-react';
 import { ChristmasScene3D } from './components/ChristmasScene3D';
-import { CustomizeModal } from './components/CustomizeModal';
 import { GreetingCard3D } from './components/GreetingCard3D';
 import { WinterIntro } from './components/WinterIntro';
 import { YouTubeMusicPlayer } from './components/YouTubeMusicPlayer';
@@ -11,15 +10,12 @@ import type { GreetingData } from './types/christmas';
 const YOUTUBE_VIDEO_ID = 'wYg7TAjhHao';
 
 export function App() {
-  const [greeting, setGreeting] = useState<GreetingData>(() =>
-    parseGreetingFromUrl(),
-  );
+  const [greeting] = useState<GreetingData>(() => parseGreetingFromUrl());
   const [showIntro, setShowIntro] = useState(true);
   const [isPanningScene, setIsPanningScene] = useState(false);
 
   const [isCardVisible, setIsCardVisible] = useState(false);
   const [isCardOpen, setIsCardOpen] = useState(false);
-  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [burstTrigger, setBurstTrigger] = useState(0);
   const [pageReady, setPageReady] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -174,25 +170,12 @@ export function App() {
                   setIsCardOpen(false);
                 }}
                 onTriggerMagic={handleTriggerFireworks}
-                onOpenCustomize={() => setIsCustomizeOpen(true)}
               />
             </main>
           )}
         </div>
       )}
 
-      {/* Modal Tùy Chỉnh & Chia Sẻ (mở từ nút cây bút trên thiệp) */}
-      {isCustomizeOpen && (
-        <CustomizeModal
-          initialData={greeting}
-          onSave={(nextData) => {
-            setGreeting(nextData);
-            setIsCardVisible(true);
-            setIsCardOpen(true);
-          }}
-          onClose={() => setIsCustomizeOpen(false)}
-        />
-      )}
     </div>
   );
 }
