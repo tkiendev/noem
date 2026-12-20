@@ -795,7 +795,12 @@ export function buildGiftBoxes(): THREE.Group {
   return giftsGroup;
 }
 
-export function buildSnowman(): THREE.Group {
+export interface SnowmanHandle {
+  group: THREE.Group;
+  wavingArm: THREE.Group;
+}
+
+export function buildSnowman(): SnowmanHandle {
   const snowman = new THREE.Group();
   const snowMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
@@ -901,17 +906,20 @@ export function buildSnowman(): THREE.Group {
   );
   armL.position.set(-0.62, 1.52, 0);
   armL.rotation.z = 1.05;
+  const wavingArm = new THREE.Group();
+  wavingArm.position.set(0.308, 1.341, 0);
+  wavingArm.rotation.z = -1.05;
   const armR = new THREE.Mesh(
     new THREE.CylinderGeometry(0.025, 0.035, 0.72, 6),
     armMat,
   );
-  armR.position.set(0.62, 1.52, 0);
-  armR.rotation.z = -1.05;
-  snowman.add(armL, armR);
+  armR.position.y = 0.36;
+  wavingArm.add(armR);
+  snowman.add(armL, wavingArm);
 
   snowman.position.set(3.15, 0, 1.65);
   snowman.rotation.y = -0.52;
-  return snowman;
+  return { group: snowman, wavingArm };
 }
 
 export function buildStarfield(): THREE.Points {

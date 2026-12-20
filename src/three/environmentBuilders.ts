@@ -4,6 +4,8 @@ import { WORLD_MAP_SCALE } from './worldConfig';
 export interface CabinHandle {
   group: THREE.Group;
   smokeParticles: THREE.Sprite[];
+  fireplaceFlames: THREE.Mesh[];
+  fireplaceGlow: THREE.PointLight;
 }
 
 export interface FrozenLakeHandle {
@@ -503,6 +505,13 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
   const warmGlassMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(0xffc364).multiplyScalar(1.65),
   });
+  const windowGlassMat = new THREE.MeshBasicMaterial({
+    color: 0xffd18a,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const eavesBulbMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(0xffe18d).multiplyScalar(1.9),
   });
@@ -517,22 +526,195 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
   foundation.castShadow = true;
   group.add(foundation);
 
-  // Thân nhà chính bằng gỗ
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3.3, 2.0, 2.7), wallMat);
-  body.position.set(0, 1.28, -0.2);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
-
-  // Các thanh gỗ ngang tạo độ nổi vách nhà mặt trước & hai bên
-  for (let row = 0; row < 6; row++) {
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(3.36, 0.14, 2.76),
-      row % 2 === 0 ? wallMat : new THREE.MeshStandardMaterial({ color: 0x5c341d, roughness: 0.88 }),
+  const addWallPanel = (
+    width: number,
+    height: number,
+    depth: number,
+    x: number,
+    y: number,
+    z: number,
+    material: THREE.Material,
+  ) => {
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(width, height, depth),
+      material,
     );
-    plank.position.set(0, 0.42 + row * 0.32, -0.2);
-    group.add(plank);
+    panel.position.set(x, y, z);
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    group.add(panel);
+  };
+
+  addWallPanel(3.3, 2, 0.16, 0, 1.28, -1.47, wallMat);
+  [1, -1].forEach((side) => {
+    const x = side * 1.57;
+    addWallPanel(0.16, 0.54, 2.7, x, 2.01, -0.2, wallMat);
+    addWallPanel(0.16, 0.74, 2.7, x, 0.65, -0.2, wallMat);
+    addWallPanel(0.16, 0.72, 0.98, x, 1.38, -1.06, wallMat);
+    addWallPanel(0.16, 0.72, 0.98, x, 1.38, 0.66, wallMat);
+  });
+
+  addWallPanel(3.3, 0.54, 0.16, 0, 2.01, 1.07, wallMat);
+  addWallPanel(3.3, 0.74, 0.16, 0, 0.65, 1.07, wallMat);
+  addWallPanel(1.36, 0.72, 0.16, 0, 1.38, 1.07, wallMat);
+  [-1, 1].forEach((side) => {
+    addWallPanel(0.23, 0.72, 0.16, side * 1.535, 1.38, 1.07, wallMat);
+  });
+
+  const alternateWallMat = new THREE.MeshStandardMaterial({
+    color: 0x5c341d,
+    roughness: 0.88,
+  });
+  for (let row = 0; row < 6; row++) {
+    const y = 0.42 + row * 0.32;
+    const material = row % 2 === 0 ? wallMat : alternateWallMat;
+    const crossesWindow = y + 0.07 > 1.02 && y - 0.07 < 1.74;
+    const frontSections: Array<[number, number]> = crossesWindow
+      ? [
+          [-1.65, -1.42],
+          [-0.68, 0.68],
+          [1.42, 1.65],
+        ]
+      : [[-1.65, 1.65]];
+
+    frontSections.forEach(([left, right]) => {
+      addWallPanel(
+        right - left,
+        0.12,
+        0.08,
+        (left + right) / 2,
+        y,
+        1.11,
+        material,
+      );
+    });
+
+    [-1, 1].forEach((side) => {
+      const sideSections: Array<[number, number]> = crossesWindow
+        ? [
+            [-1.55, -0.57],
+            [0.17, 1.15],
+          ]
+        : [[-1.55, 1.15]];
+      sideSections.forEach(([back, front]) => {
+        addWallPanel(
+          0.08,
+          0.12,
+          front - back,
+          side * 1.61,
+          y,
+          (back + front) / 2,
+          material,
+        );
+      });
+    });
+    addWallPanel(3.3, 0.12, 0.08, 0, y, -1.55, material);
   }
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x684329,
+    roughness: 0.86,
+  });
+  addWallPanel(3.12, 0.08, 2.5, 0, 0.34, -0.2, floorMat);
+
+  const addInteriorBox = (
+    size: [number, number, number],
+    position: [number, number, number],
+    material: THREE.Material,
+  ) => {
+    const object = new THREE.Mesh(
+      new THREE.BoxGeometry(...size),
+      material,
+    );
+    object.position.set(...position);
+    group.add(object);
+    return object;
+  };
+  const interiorWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x56351f,
+    roughness: 0.82,
+  });
+  const cabinetMat = new THREE.MeshStandardMaterial({
+    color: 0x744426,
+    roughness: 0.78,
+  });
+  const blanketMat = new THREE.MeshStandardMaterial({
+    color: 0x8c2635,
+    roughness: 0.9,
+  });
+  const linenMat = new THREE.MeshStandardMaterial({
+    color: 0xe9dfca,
+    roughness: 0.95,
+  });
+  const kitchenMat = new THREE.MeshStandardMaterial({
+    color: 0x35443d,
+    roughness: 0.72,
+    metalness: 0.12,
+  });
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x171b20,
+    metalness: 0.55,
+    roughness: 0.42,
+  });
+
+  addInteriorBox([1.08, 0.18, 1.36], [-0.95, 0.57, -0.15], interiorWoodMat);
+  addInteriorBox([0.96, 0.2, 1.2], [-0.95, 0.75, -0.15], linenMat);
+  addInteriorBox([0.94, 0.07, 0.64], [-0.95, 0.88, 0.12], blanketMat);
+  addInteriorBox([0.52, 0.12, 0.28], [-0.95, 0.91, -0.58], linenMat);
+  addInteriorBox([1.14, 0.1, 0.12], [-0.95, 0.98, -0.86], interiorWoodMat);
+
+  addInteriorBox([0.52, 1.28, 0.52], [-0.25, 0.98, -1.18], cabinetMat);
+  addInteriorBox([0.035, 0.92, 0.04], [-0.25, 0.99, -0.9], interiorWoodMat);
+  addInteriorBox([0.035, 0.11, 0.045], [-0.42, 0.95, -0.87], darkMetalMat);
+  addInteriorBox([0.035, 0.11, 0.045], [-0.08, 0.95, -0.87], darkMetalMat);
+
+  addInteriorBox([0.72, 0.82, 1.16], [1.12, 0.76, 0.02], kitchenMat);
+  addInteriorBox([0.78, 0.1, 1.22], [1.12, 1.22, 0.02], interiorWoodMat);
+  addInteriorBox([0.46, 0.38, 0.035], [1.12, 0.74, 0.62], darkMetalMat);
+  addInteriorBox([0.5, 0.05, 0.04], [1.12, 0.53, 0.64], interiorWoodMat);
+  [0.92, 1.22].forEach((x) => {
+    const burner = new THREE.Mesh(
+      new THREE.TorusGeometry(0.1, 0.018, 6, 14),
+      darkMetalMat,
+    );
+    burner.rotation.x = -Math.PI / 2;
+    burner.position.set(x, 1.28, -0.25);
+    group.add(burner);
+  });
+
+  const miniTree = new THREE.Group();
+  const miniTreeMat = new THREE.MeshStandardMaterial({
+    color: 0x17613e,
+    roughness: 0.8,
+    flatShading: true,
+  });
+  for (let tier = 0; tier < 3; tier++) {
+    const foliage = new THREE.Mesh(
+      new THREE.ConeGeometry(0.3 - tier * 0.065, 0.48, 8),
+      miniTreeMat,
+    );
+    foliage.position.y = 0.3 + tier * 0.31;
+    miniTree.add(foliage);
+  }
+  const miniTreeStar = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.085, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffdc75 }),
+  );
+  miniTreeStar.position.y = 1.22;
+  miniTree.add(miniTreeStar);
+  const ornamentMat = new THREE.MeshBasicMaterial({ color: 0xe3424f });
+  const ornamentGeo = new THREE.SphereGeometry(0.045, 7, 7);
+  [
+    [-0.12, 0.43, 0.14],
+    [0.13, 0.68, 0.1],
+    [-0.1, 0.91, 0.08],
+  ].forEach(([x, y, z]) => {
+    const ornament = new THREE.Mesh(ornamentGeo, ornamentMat);
+    ornament.position.set(x, y, z);
+    miniTree.add(ornament);
+  });
+  miniTree.position.set(0.1, 0.38, -1.02);
+  group.add(miniTree);
 
   // Cột dầm gỗ ở 4 góc nhà
   const cornerCoords: Array<[number, number]> = [
@@ -676,7 +858,10 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
   // Cửa sổ chia 4 ô + bệ cửa tuyết (mặt trước & 2 bên hông)
   const buildFramedWindow = (x: number, y: number, z: number, rotY = 0) => {
     const winGroup = new THREE.Group();
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.64), warmGlassMat);
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.62, 0.64),
+      windowGlassMat,
+    );
     winGroup.add(glass);
 
     const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 0.08), beamMat);
@@ -735,6 +920,69 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
   chimneyRim.position.set(0.95, 4.1, -0.65);
   group.add(chimney, chimneyRim);
 
+  const fireplaceBreast = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 1.08, 0.54),
+    stoneMat,
+  );
+  fireplaceBreast.position.set(0.95, 1.89, -0.65);
+  const fireplaceSurround = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, 1.04, 0.42),
+    stoneMat,
+  );
+  fireplaceSurround.position.set(0.95, 0.86, -0.65);
+  const fireplaceOpening = new THREE.Mesh(
+    new THREE.BoxGeometry(0.66, 0.63, 0.035),
+    new THREE.MeshBasicMaterial({ color: 0x160d0a }),
+  );
+  fireplaceOpening.position.set(0.95, 0.76, -0.42);
+  const fireplaceHearth = new THREE.Mesh(
+    new THREE.BoxGeometry(1.12, 0.12, 0.58),
+    stoneMat,
+  );
+  fireplaceHearth.position.set(0.95, 0.36, -0.48);
+  group.add(
+    fireplaceBreast,
+    fireplaceSurround,
+    fireplaceOpening,
+    fireplaceHearth,
+  );
+
+  const fireplaceFlames: THREE.Mesh[] = [];
+  const fireplaceFlameMaterials = [
+    new THREE.MeshBasicMaterial({
+      color: 0xff5a1f,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    }),
+  ];
+  fireplaceFlameMaterials.forEach((material, index) => {
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(index === 0 ? 0.21 : 0.13, index === 0 ? 0.62 : 0.42, 8),
+      material,
+    );
+    flame.position.set(
+      0.95 + (index === 0 ? 0 : 0.04),
+      index === 0 ? 0.72 : 0.64,
+      -0.37 + index * 0.025,
+    );
+    group.add(flame);
+    fireplaceFlames.push(flame);
+  });
+  const fireplaceGlow = new THREE.PointLight(0xff8a36, 3.2, 4.5, 2);
+  fireplaceGlow.position.set(0.95, 0.92, -0.18);
+  group.add(fireplaceGlow);
+
+  const interiorGlow = new THREE.PointLight(0xffc97a, 2.4, 5.2, 2);
+  interiorGlow.position.set(0, 1.45, -0.05);
+  group.add(interiorGlow);
+
   // Ánh sáng vàng ấm hắt từ ngôi nhà ra tuyết
   const cabinGlow = new THREE.PointLight(0xffad48, 6.2, 13.5);
   cabinGlow.position.set(0, 1.6, 2.55);
@@ -763,7 +1011,7 @@ export function buildCozyCabin(glowTexture: THREE.Texture): CabinHandle {
 
   group.position.set(-5.9, 0, -4.6);
   group.rotation.y = 0.62;
-  return { group, smokeParticles };
+  return { group, smokeParticles, fireplaceFlames, fireplaceGlow };
 }
 
 /**

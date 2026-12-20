@@ -62,10 +62,27 @@ interface FireworkRocket {
   palette: number[];
 }
 
-type CameraPhase = 'intro_sky' | 'panning_to_tree' | 'free';
+interface CampfireEmber {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+}
+
+type CameraPhase =
+  | 'intro_sky'
+  | 'panning_to_tree'
+  | 'panning_to_house'
+  | 'free';
 
 const TREE_CAMERA_POS = new THREE.Vector3(1.4, 4.7, 15.4);
 const TREE_CAMERA_TARGET = new THREE.Vector3(-0.6, 3.1, -0.5);
+const HOUSE_CAMERA_POS = new THREE.Vector3(1.6, 5.6, 4.9);
+const HOUSE_CAMERA_TARGET = new THREE.Vector3(-5.9, 1.4, -4.6);
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -233,7 +250,7 @@ export function ChristmasScene3D({
     scene.add(gifts);
 
     const snowman = buildSnowman();
-    scene.add(snowman);
+    scene.add(snowman.group);
 
     const glowTex = createSoftGlowTexture();
     const cabin = buildCozyCabin(glowTex);
@@ -244,6 +261,58 @@ export function ChristmasScene3D({
 
     const christmasCamp = buildChristmasCamp();
     scene.add(christmasCamp.group);
+
+    const campfireEmberCount = 28;
+    const campfireEmberPositions = new Float32Array(campfireEmberCount * 3);
+    const campfireEmberColors = new Float32Array(campfireEmberCount * 3);
+    const campfireEmberGeo = new THREE.BufferGeometry();
+    campfireEmberGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(campfireEmberPositions, 3),
+    );
+    campfireEmberGeo.setAttribute(
+      'color',
+      new THREE.BufferAttribute(campfireEmberColors, 3),
+    );
+    const campfireEmberMat = new THREE.PointsMaterial({
+      map: glowTex,
+      size: 0.18,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const campfireEmbers = new THREE.Points(
+      campfireEmberGeo,
+      campfireEmberMat,
+    );
+    scene.add(campfireEmbers);
+    const emberParticles: CampfireEmber[] = Array.from(
+      { length: campfireEmberCount },
+      () => ({
+        x: 0.95,
+        y: 0.72,
+        z: 0.18,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+        maxLife: 0,
+      }),
+    );
+    const resetEmber = (ember: CampfireEmber) => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.2 + Math.random() * 0.55;
+      ember.x = 0.95 + (Math.random() - 0.5) * 0.3;
+      ember.y = 0.62 + Math.random() * 0.25;
+      ember.z = 0.18 + (Math.random() - 0.5) * 0.3;
+      ember.vx = Math.cos(angle) * speed;
+      ember.vy = 0.8 + Math.random() * 1.5;
+      ember.vz = Math.sin(angle) * speed;
+      ember.life = 0;
+      ember.maxLife = 0.35 + Math.random() * 0.65;
+    };
 
     // Hệ thống Tuyết Rơi 3D (2.800 bông tuyết có tinh thể mềm)
     const maxSnowCount = 2800;
@@ -273,33 +342,6 @@ export function ChristmasScene3D({
     });
     const snowPoints = new THREE.Points(snowGeo, snowMat);
     scene.add(snowPoints);
-
-    // Đom đóm phép màu bay quanh gốc cây thông
-    const fireflyCount = 85;
-    const fireflyPos = new Float32Array(fireflyCount * 3);
-    const fireflySeeds = new Float32Array(fireflyCount * 2);
-    for (let i = 0; i < fireflyCount; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = 1.6 + Math.random() * 4.5;
-      fireflyPos[i * 3] = Math.cos(ang) * rad;
-      fireflyPos[i * 3 + 1] = 0.4 + Math.random() * 6.5;
-      fireflyPos[i * 3 + 2] = Math.sin(ang) * rad;
-      fireflySeeds[i * 2] = ang;
-      fireflySeeds[i * 2 + 1] = rad;
-    }
-    const fireflyGeo = new THREE.BufferGeometry();
-    fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
-    const fireflyMat = new THREE.PointsMaterial({
-      map: glowTex,
-      color: 0xffe49e,
-      size: 0.28,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
-    scene.add(fireflies);
 
     // Hệ thống Pháo Hoa 3D (Quả pháo bay lên + Chùm hạt bung nở nhiều màu)
     const maxSparkCount = 1200;
@@ -401,11 +443,54 @@ export function ChristmasScene3D({
     let panElapsed = 0;
     const panDuration = 2.45;
     let panFiredFireworks = false;
+    let isSnowmanWaving = false;
+    let snowmanWaveElapsed = 0;
+    let isHouseOrbiting = false;
+    const wavingArmBaseRotation = snowman.wavingArm.rotation.z;
     const panStartPos = new THREE.Vector3(0, 2.5, 11.4);
     const panStartTarget = new THREE.Vector3(0, 14.2, -22.0);
     const currentSkyPos = new THREE.Vector3(0, 2.5, 11.4);
     const currentSkyTarget = new THREE.Vector3(0, 14.2, -22.0);
     const tempColor = new THREE.Color();
+
+    const sceneRaycaster = new THREE.Raycaster();
+    const scenePointer = new THREE.Vector2();
+    const onCanvasClick = (event: MouseEvent) => {
+      if (!controls.enabled || cameraPhase !== 'free') return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      scenePointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      scenePointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      sceneRaycaster.setFromCamera(scenePointer, camera);
+
+      const targets = [
+        { type: 'snowman' as const, object: snowman.group },
+        { type: 'tree' as const, object: tree.group },
+        { type: 'house' as const, object: cabin.group },
+      ];
+      const hits: Array<{ type: 'snowman' | 'tree' | 'house'; distance: number }> = [];
+      targets.forEach(({ type, object }) => {
+        const hit = sceneRaycaster.intersectObject(object, true)[0];
+        if (hit) hits.push({ type, distance: hit.distance });
+      });
+      hits.sort((a, b) => a.distance - b.distance);
+
+      if (hits[0]?.type === 'snowman') {
+        isSnowmanWaving = true;
+        snowmanWaveElapsed = 0;
+      } else if (hits[0]?.type === 'tree') {
+        spawnFireworkShow(5);
+      } else if (hits[0]?.type === 'house') {
+        panStartPos.copy(camera.position);
+        panStartTarget.copy(controls.target);
+        panElapsed = 0;
+        cameraPhase = 'panning_to_house';
+        controls.enabled = false;
+        controls.autoRotate = false;
+        isHouseOrbiting = true;
+      }
+    };
+    renderer.domElement.addEventListener('click', onCanvasClick);
 
     if (!introRef.current) {
       camera.position.copy(TREE_CAMERA_POS);
@@ -472,9 +557,26 @@ export function ChristmasScene3D({
           controls.autoRotate = true;
           onRevealRef.current?.();
         }
+      } else if (cameraPhase === 'panning_to_house') {
+        panElapsed += dt;
+        const rawT = Math.min(panElapsed / panDuration, 1);
+        const ease = easeInOutCubic(rawT);
+        camera.position.lerpVectors(panStartPos, HOUSE_CAMERA_POS, ease);
+        controls.target.lerpVectors(panStartTarget, HOUSE_CAMERA_TARGET, ease);
+        controls.update();
+
+        if (rawT >= 1) {
+          cameraPhase = 'free';
+          controls.enabled = true;
+          controls.autoRotate = true;
+        }
       } else {
         controls.autoRotate = !isUserInteracting;
-        controls.autoRotateSpeed = cardOpenRef.current ? 0.26 : 0.54;
+        controls.autoRotateSpeed = isHouseOrbiting
+          ? 1.05
+          : cardOpenRef.current
+            ? 0.26
+            : 0.54;
         controls.update();
       }
 
@@ -494,6 +596,34 @@ export function ChristmasScene3D({
         flame.scale.set(1 + flicker, 1 + flicker * 1.8, 1 + flicker);
         flame.rotation.z = Math.sin(elapsedSec * 6 + index) * 0.12;
       });
+      cabin.fireplaceGlow.intensity =
+        2.8 + Math.sin(elapsedSec * 11) * 0.45 + Math.sin(elapsedSec * 19) * 0.2;
+      cabin.fireplaceFlames.forEach((flame, index) => {
+        const flicker = Math.sin(elapsedSec * (10 + index * 3) + index) * 0.12;
+        flame.scale.set(1 + flicker, 1 + flicker * 1.6, 1 + flicker);
+        flame.rotation.z = Math.sin(elapsedSec * 7 + index) * 0.14;
+      });
+
+      const emberPosAttr = campfireEmberGeo.attributes.position as THREE.BufferAttribute;
+      const emberColorAttr = campfireEmberGeo.attributes.color as THREE.BufferAttribute;
+      for (let i = 0; i < campfireEmberCount; i++) {
+        const ember = emberParticles[i];
+        if (ember.life >= ember.maxLife) resetEmber(ember);
+
+        ember.life += dt;
+        ember.vy -= 1.1 * dt;
+        ember.vx *= 0.99;
+        ember.vz *= 0.99;
+        ember.x += ember.vx * dt;
+        ember.y += ember.vy * dt;
+        ember.z += ember.vz * dt;
+
+        const fade = Math.max(0, 1 - ember.life / ember.maxLife);
+        emberPosAttr.setXYZ(i, ember.x, ember.y, ember.z);
+        emberColorAttr.setXYZ(i, fade, fade * 0.42, fade * 0.08);
+      }
+      emberPosAttr.needsUpdate = true;
+      emberColorAttr.needsUpdate = true;
 
       // Đèn LED cây thông
       const pattern = lightRef.current;
@@ -515,8 +645,22 @@ export function ChristmasScene3D({
       }
 
       // Người tuyết & khói cabin
-      snowman.position.y = Math.abs(Math.sin(elapsedSec * 2.2)) * 0.06;
-      snowman.rotation.z = Math.sin(elapsedSec * 1.8) * 0.035;
+      snowman.group.position.y = Math.abs(Math.sin(elapsedSec * 2.2)) * 0.06;
+      snowman.group.rotation.z = Math.sin(elapsedSec * 1.8) * 0.035;
+      if (isSnowmanWaving) {
+        snowmanWaveElapsed += dt;
+        const progress = Math.min(snowmanWaveElapsed / 2.2, 1);
+        if (progress === 1) {
+          isSnowmanWaving = false;
+          snowman.wavingArm.rotation.z = wavingArmBaseRotation;
+        } else {
+          const envelope = Math.sin(progress * Math.PI);
+          snowman.wavingArm.rotation.z =
+            wavingArmBaseRotation -
+            envelope * 0.42 +
+            Math.sin(snowmanWaveElapsed * 18) * envelope * 0.28;
+        }
+      }
 
       cabin.smokeParticles.forEach((puff) => {
         const offset = (puff.userData.offset as number) || 0;
@@ -566,17 +710,6 @@ export function ChristmasScene3D({
         sPos.setXYZ(i, sx, sy, sz);
       }
       sPos.needsUpdate = true;
-
-      // Đom đóm bay xoáy quanh cây thông
-      const fPos = fireflyGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < fireflyCount; i++) {
-        const baseAng = fireflySeeds[i * 2];
-        const rad = fireflySeeds[i * 2 + 1];
-        const ang = baseAng + elapsedSec * (0.28 + (i % 5) * 0.04);
-        const y = 0.6 + ((i * 0.37 + elapsedSec * 0.45) % 6.8);
-        fPos.setXYZ(i, Math.cos(ang) * rad, y, Math.sin(ang) * rad);
-      }
-      fPos.needsUpdate = true;
 
       // Pháo hoa thủ công khi bấm nút
       if (pendingFireworkShowsRef.current > 0) {
@@ -659,9 +792,12 @@ export function ChristmasScene3D({
       window.removeEventListener('resize', handleResize);
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('end', onControlEnd);
+      renderer.domElement.removeEventListener('click', onCanvasClick);
       controls.dispose();
       composer.dispose();
       renderer.dispose();
+      campfireEmberGeo.dispose();
+      campfireEmberMat.dispose();
       snowTexture.dispose();
       glowTex.dispose();
       if (renderer.domElement.parentNode === container) {
