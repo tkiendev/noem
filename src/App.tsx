@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MailOpen } from 'lucide-react';
+import { MailOpen, Sparkles } from 'lucide-react';
 import { ChristmasScene3D } from './components/ChristmasScene3D';
-import { GreetingCard3D } from './components/GreetingCard3D';
 import { WinterIntro } from './components/WinterIntro';
 import { YouTubeMusicPlayer } from './components/YouTubeMusicPlayer';
 import { THEMES, parseGreetingFromUrl } from './data/presets';
@@ -92,6 +91,8 @@ export function App() {
         lightPattern="warm"
         isIntroActive={showIntro}
         isCardOpen={isCardVisible && isCardOpen}
+        greeting={greeting}
+        isGreetingVisible={isCardVisible}
         burstTrigger={burstTrigger}
         onRevealComplete={handleRevealComplete}
         onSceneReady={() => setSceneReady(true)}
@@ -110,43 +111,37 @@ export function App() {
         <div className="ui-overlay">
           <header className="top-bar">
             <div className="top-bar__controls">
-              {!isCardVisible && !isPanningScene && (
+              {!isPanningScene && (
                 <button
                   type="button"
                   className="glass-btn glass-btn--accent"
+                  aria-label={isCardVisible ? 'Ẩn lời chúc' : 'Hiện lời chúc'}
                   onClick={() => {
-                    setIsCardVisible(true);
-                    setIsCardOpen(true);
-                    setBurstTrigger((c) => c + 1);
+                    if (isCardVisible) {
+                      setIsCardVisible(false);
+                      setIsCardOpen(false);
+                    } else {
+                      setIsCardVisible(true);
+                      setIsCardOpen(true);
+                      setBurstTrigger((c) => c + 1);
+                    }
                   }}
                 >
                   <MailOpen size={15} />
-                  <span>Mở lại thiệp</span>
+                </button>
+              )}
+              {isCardVisible && !isPanningScene && (
+                <button
+                  type="button"
+                  className="glass-btn glass-btn--accent"
+                  aria-label="Gửi pháo hoa"
+                  onClick={handleTriggerFireworks}
+                >
+                  <Sparkles size={15} />
                 </button>
               )}
             </div>
           </header>
-
-          {/* Tấm thiệp gấp 3D ở trung tâm */}
-          {isCardVisible && (
-            <main className="card-center-layer">
-              <GreetingCard3D
-                greeting={greeting}
-                theme={activeTheme}
-                isOpen={isCardOpen}
-                onToggleFlip={() => {
-                  const next = !isCardOpen;
-                  setIsCardOpen(next);
-                  if (next) setBurstTrigger((c) => c + 1);
-                }}
-                onHideCard={() => {
-                  setIsCardVisible(false);
-                  setIsCardOpen(false);
-                }}
-                onTriggerMagic={handleTriggerFireworks}
-              />
-            </main>
-          )}
         </div>
       )}
 

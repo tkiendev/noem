@@ -1,7 +1,7 @@
 :root {
-  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
-  --font-script: 'Dancing Script', cursive;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-script: "Dancing Script", cursive;
   --gold-1: #fde68a;
   --gold-2: #f59e0b;
   --glass-bg: rgba(9, 17, 34, 0.56);
@@ -49,7 +49,6 @@ body,
   cursor: grabbing;
 }
 
-
 /* ========================
    WINTER INTRO (10 SECONDS)
    ======================== */
@@ -61,7 +60,9 @@ body,
   flex-direction: column;
   justify-content: space-between;
   padding: 24px 28px 30px;
-  transition: opacity 0.65s ease, transform 0.65s ease;
+  transition:
+    opacity 0.65s ease,
+    transform 0.65s ease;
 }
 
 .winter-intro--fade-out {
@@ -360,7 +361,7 @@ body,
 .glass-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   padding: 9px 15px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -371,7 +372,10 @@ body,
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease,
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 
@@ -382,14 +386,22 @@ body,
 }
 
 .glass-btn--accent {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.88), rgba(217, 119, 6, 0.92));
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.88),
+    rgba(217, 119, 6, 0.92)
+  );
   border-color: rgba(253, 230, 138, 0.65);
   color: #fffbeb;
   box-shadow: 0 6px 24px rgba(245, 158, 11, 0.28);
 }
 
 .glass-btn--accent:hover {
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.96), rgba(217, 119, 6, 1));
+  background: linear-gradient(
+    135deg,
+    rgba(251, 191, 36, 0.96),
+    rgba(217, 119, 6, 1)
+  );
   border-color: #fde68a;
 }
 
@@ -613,8 +625,8 @@ body,
 }
 
 /* ========================
-   3D FOLDING GREETING CARD
-   ======================== */
+   FLOATING GREETING
+======================== */
 .card-center-layer {
   flex: 1;
   display: flex;
@@ -654,7 +666,8 @@ body,
   background: linear-gradient(155deg, #fffdf7 0%, #f7efe0 100%);
   color: #1e293b;
   padding: 14px;
-  box-shadow: inset 12px 0 24px rgba(140, 105, 55, 0.12),
+  box-shadow:
+    inset 12px 0 24px rgba(140, 105, 55, 0.12),
     0 12px 35px rgba(0, 0, 0, 0.3);
   backface-visibility: hidden;
   display: flex;
@@ -759,7 +772,12 @@ body,
 .card-divider span {
   height: 1px;
   width: 44px;
-  background: linear-gradient(90deg, transparent, rgba(180, 83, 9, 0.45), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(180, 83, 9, 0.45),
+    transparent
+  );
 }
 
 .card-wish-text {
@@ -836,7 +854,9 @@ body,
   inset: 0;
   transform-style: preserve-3d;
   transform-origin: left center;
-  transition: transform 1.8s cubic-bezier(0.65, 0, 0.35, 1), opacity 1.25s ease;
+  transition:
+    transform 1.8s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 1.25s ease;
   cursor: pointer;
 }
 
@@ -868,7 +888,9 @@ body,
 }
 
 .card-face--front {
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 0 40px rgba(0, 0, 0, 0.35),
+    0 18px 40px rgba(0, 0, 0, 0.45);
 }
 
 .card-face--back {
@@ -960,7 +982,11 @@ body,
   height: 44px;
   border-radius: 999px;
   border: 1.5px solid;
-  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.3));
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 0.22),
+    rgba(0, 0, 0, 0.3)
+  );
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1224,7 +1250,9 @@ body,
   font-family: var(--font-sans);
   font-size: 0.88rem;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
   resize: vertical;
 }
 

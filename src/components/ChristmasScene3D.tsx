@@ -5,7 +5,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type { LightPattern, SnowIntensity, ThemeConfig } from '../types/christmas';
+import type {
+  GreetingData,
+  LightPattern,
+  SnowIntensity,
+  ThemeConfig,
+} from '../types/christmas';
 import {
   buildDistantMountains,
   buildGiftBoxes,
@@ -32,6 +37,8 @@ interface ChristmasScene3DProps {
   lightPattern: LightPattern;
   isIntroActive: boolean;
   isCardOpen: boolean;
+  greeting: GreetingData;
+  isGreetingVisible: boolean;
   burstTrigger: number;
   onRevealComplete?: () => void;
   onSceneReady?: () => void;
@@ -84,9 +91,187 @@ const TREE_CAMERA_POS = new THREE.Vector3(1.6, 4.86, 17.0);
 const TREE_CAMERA_TARGET = new THREE.Vector3(-0.6, 3.1, -0.5);
 const HOUSE_CAMERA_POS = new THREE.Vector3(1.6, 5.6, 4.9);
 const HOUSE_CAMERA_TARGET = new THREE.Vector3(-5.9, 1.4, -4.6);
+const GREETING_CAMERA_ROTATION_DELAY_MS = 2000;
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function drawWrappedText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const lines: string[] = [];
+  text.split(/\r?\n/).forEach((paragraph) => {
+    let line = '';
+    paragraph.split(/\s+/).forEach((word) => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && context.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    });
+    if (line) lines.push(line);
+  });
+  return lines;
+}
+
+interface GreetingCanvasLine {
+  text: string;
+  font: string;
+  color: string;
+  y: number;
+  shadowBlur: number;
+  x: number;
+}
+
+interface GreetingTexture {
+  texture: THREE.CanvasTexture;
+  revealDurationMs: number;
+  draw: (progress: number) => void;
+}
+
+function createGreetingTexture(
+  greeting: GreetingData,
+  isPortrait: boolean,
+): GreetingTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = isPortrait ? 1080 : 1680;
+  canvas.height = isPortrait ? 1680 : 1200;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('Unable to create a canvas context for the greeting text.');
+  }
+
+  const centerX = canvas.width / 2;
+  const maxWidth = isPortrait ? 912 : 1440;
+  const lines: GreetingCanvasLine[] = [];
+  let y = isPortrait ? 132 : 120;
+  const addWrappedLines = (
+    text: string,
+    font: string,
+    color: string,
+    lineHeight: number,
+    shadowBlur = 24,
+    x = centerX,
+  ) => {
+    context.font = font;
+    drawWrappedText(context, text, maxWidth).forEach((line) => {
+      lines.push({
+        text: line,
+        font,
+        color,
+        y,
+        shadowBlur,
+        x,
+      });
+      y += lineHeight;
+    });
+  };
+
+  addWrappedLines(
+    `Gửi ${greeting.recipient},`,
+    `700 ${isPortrait ? 76 : 77}px "Dancing Script", "Be Vietnam Pro", Arial, sans-serif`,
+    '#fde68a',
+    isPortrait ? 132 : 152,
+  );
+  addWrappedLines(
+    greeting.title,
+    `700 ${isPortrait ? 106 : 116}px "Dancing Script", "Be Vietnam Pro", Arial, sans-serif`,
+    '#fff4c2',
+    isPortrait ? 127 : 132,
+  );
+  y += 19;
+  addWrappedLines(
+    '✦  ✧  ✦',
+    '48px Georgia, serif',
+    '#f6d365',
+    isPortrait ? 97 : 121,
+    14,
+  );
+  addWrappedLines(
+    greeting.message,
+    `${isPortrait ? 58 : 55}px "Playfair Display", "Be Vietnam Pro", Arial, sans-serif`,
+    '#ffffff',
+    78,
+  );
+  y += isPortrait ? 36 : 46;
+  const signatureCenterX = isPortrait ? canvas.width * 0.7 : canvas.width - 384;
+  addWrappedLines(
+    'Thân mến,',
+    `italic ${isPortrait ? 42 : 40}px "Playfair Display", "Be Vietnam Pro", Arial, sans-serif`,
+    '#e2e8f0',
+    71,
+    24,
+    signatureCenterX,
+  );
+  addWrappedLines(
+    greeting.sender,
+    '700 71px "Dancing Script", "Be Vietnam Pro", Arial, sans-serif',
+    '#fde68a',
+    95,
+    24,
+    signatureCenterX,
+  );
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+
+  const graphemeSegmenter = new Intl.Segmenter(undefined, {
+    granularity: 'grapheme',
+  });
+  const lineGraphemes = lines.map((line) => {
+    context.font = line.font;
+    return {
+      segments: Array.from(
+        graphemeSegmenter.segment(line.text),
+        ({ segment }) => segment,
+      ),
+      width: context.measureText(line.text).width,
+    };
+  });
+  const totalGraphemes = lineGraphemes.reduce(
+    (total, line) => total + line.segments.length,
+    0,
+  );
+  let lastVisibleGraphemeCount = -1;
+  const draw = (progress: number) => {
+    const visibleGraphemeCount = Math.floor(totalGraphemes * progress);
+    if (visibleGraphemeCount === lastVisibleGraphemeCount) return;
+    lastVisibleGraphemeCount = visibleGraphemeCount;
+
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    context.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    context.shadowOffsetY = 5;
+
+    let remainingGraphemes = visibleGraphemeCount;
+    for (const [index, line] of lines.entries()) {
+      if (remainingGraphemes <= 0) break;
+      const { segments, width } = lineGraphemes[index];
+      const visibleText = segments.slice(0, remainingGraphemes).join('');
+      context.font = line.font;
+      context.fillStyle = line.color;
+      context.shadowBlur = line.shadowBlur;
+      context.fillText(visibleText, line.x - width / 2, line.y);
+      remainingGraphemes -= segments.length;
+    }
+
+    texture.needsUpdate = true;
+  };
+
+  draw(0);
+  return {
+    texture,
+    revealDurationMs: THREE.MathUtils.clamp(totalGraphemes * 30, 2500, 8000),
+    draw,
+  };
 }
 
 export function ChristmasScene3D({
@@ -95,6 +280,8 @@ export function ChristmasScene3D({
   lightPattern,
   isIntroActive,
   isCardOpen,
+  greeting,
+  isGreetingVisible,
   burstTrigger,
   onRevealComplete,
   onSceneReady,
@@ -106,6 +293,8 @@ export function ChristmasScene3D({
   const lightRef = useRef(lightPattern);
   const introRef = useRef(isIntroActive);
   const cardOpenRef = useRef(isCardOpen);
+  const greetingRef = useRef(greeting);
+  const greetingVisibleRef = useRef(isGreetingVisible);
   const onRevealRef = useRef(onRevealComplete);
   const onSceneReadyRef = useRef(onSceneReady);
 
@@ -118,6 +307,8 @@ export function ChristmasScene3D({
   lightRef.current = lightPattern;
   introRef.current = isIntroActive;
   cardOpenRef.current = isCardOpen;
+  greetingRef.current = greeting;
+  greetingVisibleRef.current = isGreetingVisible;
   onRevealRef.current = onRevealComplete;
   onSceneReadyRef.current = onSceneReady;
 
@@ -142,13 +333,14 @@ export function ChristmasScene3D({
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    let isPortrait = width / height < 0.85;
 
     const scene = new THREE.Scene();
     const fog = new THREE.FogExp2(themeRef.current.fogColor, 0.017);
     scene.fog = fog;
     fogRef.current = fog;
 
-    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 900);
+    const camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 900);
     // Bắt đầu bằng góc ngước lên bầu trời cực quang & tuyết rơi
     camera.position.set(0, 2.5, 11.4);
 
@@ -246,6 +438,34 @@ export function ChristmasScene3D({
 
     const tree = buildMainChristmasTree();
     scene.add(tree.group);
+    const treeMaterialStates = new Map<
+      THREE.MeshStandardMaterial | THREE.MeshBasicMaterial,
+      {
+        color: THREE.Color;
+        emissive: THREE.Color | null;
+      }
+    >();
+    tree.group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
+      materials.forEach((material) => {
+        if (
+          !(material instanceof THREE.MeshStandardMaterial) &&
+          !(material instanceof THREE.MeshBasicMaterial)
+        ) {
+          return;
+        }
+        treeMaterialStates.set(material, {
+          color: material.color.clone(),
+          emissive:
+            material instanceof THREE.MeshStandardMaterial
+              ? material.emissive.clone()
+              : null,
+        });
+      });
+    });
 
     const gifts = buildGiftBoxes();
     scene.add(gifts);
@@ -262,6 +482,49 @@ export function ChristmasScene3D({
 
     const christmasCamp = buildChristmasCamp();
     scene.add(christmasCamp.group);
+
+    let greetingTexture = createGreetingTexture(greetingRef.current, isPortrait);
+    const greetingGeometry = new THREE.PlaneGeometry(12.24, 8.76);
+    const greetingShadowMaterial = new THREE.MeshBasicMaterial({
+      map: greetingTexture.texture,
+      color: 0x4b3512,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const greetingShadow = new THREE.Mesh(
+      greetingGeometry,
+      greetingShadowMaterial,
+    );
+    greetingShadow.position.z = -0.055;
+    const greetingTextMaterial = new THREE.MeshBasicMaterial({
+      map: greetingTexture.texture,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const greetingText = new THREE.Mesh(
+      greetingGeometry,
+      greetingTextMaterial,
+    );
+    greetingText.position.z = 0.025;
+    const greetingGroup = new THREE.Group();
+    greetingGroup.add(greetingShadow, greetingText);
+    greetingGroup.position.set(0.7, 4.3, 5.2);
+    greetingGroup.visible = false;
+    scene.add(greetingGroup);
+    const setGreetingLayout = (portrait: boolean) => {
+      const horizontalScale = portrait ? 0.44 : 1;
+      const verticalScale = portrait ? 0.98 : 1;
+      greetingText.scale.set(horizontalScale, verticalScale, 1);
+      greetingShadow.scale.set(horizontalScale, verticalScale, 1);
+      greetingGroup.position.x = portrait ? 0 : 0.7;
+    };
+    setGreetingLayout(isPortrait);
 
     const campfireEmberCount = 28;
     const campfireEmberPositions = new Float32Array(campfireEmberCount * 3);
@@ -434,12 +697,28 @@ export function ChristmasScene3D({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer.setSize(w, h);
+
+      const nextIsPortrait = w / h < 0.85;
+      if (nextIsPortrait !== isPortrait) {
+        const previousTexture = greetingTexture.texture;
+        greetingTexture = createGreetingTexture(greetingRef.current, nextIsPortrait);
+        greetingTextMaterial.map = greetingTexture.texture;
+        greetingShadowMaterial.map = greetingTexture.texture;
+        greetingTextMaterial.needsUpdate = true;
+        greetingShadowMaterial.needsUpdate = true;
+        previousTexture.dispose();
+        isPortrait = nextIsPortrait;
+        setGreetingLayout(isPortrait);
+      }
     };
     window.addEventListener('resize', handleResize);
 
     // State điều khiển pha camera điện ảnh
     let prevTime = performance.now();
     let rafId = 0;
+    let greetingWasVisible = false;
+    let greetingShownAt: number | null = null;
+    let isTreeDimmed = false;
     let cameraPhase: CameraPhase = introRef.current ? 'intro_sky' : 'free';
     let panElapsed = 0;
     const panDuration = 2.45;
@@ -519,6 +798,50 @@ export function ChristmasScene3D({
       prevTime = now;
       const elapsedSec = now * 0.001;
 
+      const shouldShowGreeting = greetingVisibleRef.current && !introRef.current;
+      if (shouldShowGreeting && !greetingWasVisible) {
+        greetingShownAt = now;
+      } else if (!shouldShowGreeting) {
+        greetingShownAt = null;
+      }
+      greetingWasVisible = shouldShowGreeting;
+
+      const greetingProgress =
+        greetingShownAt === null
+          ? 0
+          : Math.min(1, (now - greetingShownAt) / greetingTexture.revealDurationMs);
+      const greetingReadyForCameraRotate =
+        greetingShownAt !== null &&
+        greetingProgress >= 1 &&
+        now - greetingShownAt - greetingTexture.revealDurationMs >=
+          GREETING_CAMERA_ROTATION_DELAY_MS;
+      const shouldDimTree =
+        shouldShowGreeting && !greetingReadyForCameraRotate;
+      const treeBrightness = shouldDimTree ? 0.7 : 1;
+      if (shouldDimTree !== isTreeDimmed) {
+        treeMaterialStates.forEach((state, material) => {
+          material.color.copy(state.color).multiplyScalar(treeBrightness);
+          if (
+            material instanceof THREE.MeshStandardMaterial &&
+            state.emissive
+          ) {
+            material.emissive.copy(state.emissive).multiplyScalar(treeBrightness);
+          }
+        });
+        isTreeDimmed = shouldDimTree;
+      }
+      greetingTexture.draw(greetingProgress);
+      greetingGroup.visible = shouldShowGreeting;
+      greetingGroup.position.x =
+        (isPortrait ? 0 : 0.7) + Math.sin(elapsedSec * 0.38) * (isPortrait ? 0.08 : 0.2);
+      greetingGroup.position.y =
+        (isPortrait ? 3.9 : 4.3) + Math.sin(elapsedSec * 0.62) * 0.18;
+      greetingGroup.position.z = 5.2 + Math.cos(elapsedSec * 0.42) * 0.24;
+      greetingGroup.quaternion.copy(camera.quaternion);
+      greetingGroup.rotateX(Math.sin(elapsedSec * 0.36) * 0.025);
+      greetingGroup.rotateY(Math.sin(elapsedSec * 0.27) * 0.035);
+      greetingGroup.rotateZ(Math.sin(elapsedSec * 0.48) * 0.018);
+
       // Chuyển từ bầu trời cực quang (10s) -> hạ góc quay xuống cây thông
       if (cameraPhase === 'intro_sky') {
         if (introRef.current) {
@@ -565,7 +888,7 @@ export function ChristmasScene3D({
         if (rawT >= 1) {
           cameraPhase = 'free';
           controls.enabled = true;
-          controls.autoRotate = true;
+          controls.autoRotate = false;
           onRevealRef.current?.();
         }
       } else if (cameraPhase === 'panning_to_house') {
@@ -582,7 +905,9 @@ export function ChristmasScene3D({
           controls.autoRotate = true;
         }
       } else {
-        controls.autoRotate = !isUserInteracting;
+        controls.autoRotate =
+          !isUserInteracting &&
+          (!shouldShowGreeting || greetingReadyForCameraRotate);
         controls.autoRotateSpeed = isHouseOrbiting
           ? 1.05
           : cardOpenRef.current
@@ -598,7 +923,8 @@ export function ChristmasScene3D({
 
       // Ngôi sao trên đỉnh cây thông
       tree.starMesh.rotation.y = elapsedSec * 0.95;
-      tree.starLight.intensity = 3.4 + Math.sin(elapsedSec * 3.2) * 0.65;
+      tree.starLight.intensity =
+        (3.4 + Math.sin(elapsedSec * 3.2) * 0.65) * treeBrightness;
 
       christmasCamp.fireLight.intensity =
         3.1 + Math.sin(elapsedSec * 9.5) * 0.55 + Math.sin(elapsedSec * 17) * 0.2;
@@ -648,7 +974,7 @@ export function ChristmasScene3D({
         } else {
           tempColor.setHSL(0.55 + (i % 4) * 0.03, 0.88, 0.65);
         }
-        tempColor.multiplyScalar(1.0 + pulse * 1.15);
+        tempColor.multiplyScalar((1.0 + pulse * 1.15) * treeBrightness);
         tree.lightsMesh.setColorAt(i, tempColor);
       }
       if (tree.lightsMesh.instanceColor) {
@@ -844,6 +1170,11 @@ export function ChristmasScene3D({
       controls.dispose();
       composer.dispose();
       renderer.dispose();
+      scene.remove(greetingGroup);
+      greetingGeometry.dispose();
+      greetingTexture.texture.dispose();
+      greetingShadowMaterial.dispose();
+      greetingTextMaterial.dispose();
       campfireEmberGeo.dispose();
       campfireEmberMat.dispose();
       snowTexture.dispose();
