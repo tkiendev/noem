@@ -514,7 +514,7 @@ export function ChristmasScene3D({
     greetingText.position.z = 0.025;
     const greetingGroup = new THREE.Group();
     greetingGroup.add(greetingShadow, greetingText);
-    greetingGroup.position.set(0.7, 4.3, 5.2);
+    greetingGroup.position.set(0.7, 4.75, 5.2);
     greetingGroup.visible = false;
     scene.add(greetingGroup);
     const setGreetingLayout = (portrait: boolean) => {
@@ -835,7 +835,7 @@ export function ChristmasScene3D({
       greetingGroup.position.x =
         (isPortrait ? 0 : 0.7) + Math.sin(elapsedSec * 0.38) * (isPortrait ? 0.08 : 0.2);
       greetingGroup.position.y =
-        (isPortrait ? 3.9 : 4.3) + Math.sin(elapsedSec * 0.62) * 0.18;
+        (isPortrait ? 4.35 : 4.75) + Math.sin(elapsedSec * 0.62) * 0.18;
       greetingGroup.position.z = 5.2 + Math.cos(elapsedSec * 0.42) * 0.24;
       greetingGroup.quaternion.copy(camera.quaternion);
       greetingGroup.rotateX(Math.sin(elapsedSec * 0.36) * 0.025);

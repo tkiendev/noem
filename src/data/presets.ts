@@ -55,7 +55,7 @@ export const GREETING_PRESETS: GreetingPreset[] = [
     label: "Ấm Áp & An Lành",
     title: "Giáng Sinh An Lành",
     message:
-      "Chúc bạn một mùa đông đầy ấm áp và một ngày giáng sinh thật vui vẻ. Chỉ còn vài nữa là hết một năm đầy nhứng thăm trầm của cuộc sống chúc bạn với những ngày cuối cùng của năm 2026 thật nhiều niềm vui và chuẩn bị hành trang bước sang năm 2027 với những dự định mới, thành công trong tương lai.",
+      "Chúc bạn một mùa đông đầy ấm áp và một ngày giáng sinh thật vui vẻ. Chỉ còn vài nữa là hết một năm đầy nhứng thăng trầm của cuộc sống chúc bạn với những ngày cuối cùng của năm 2026 thật nhiều niềm vui và chuẩn bị hành trang bước sang năm 2027 với những dự định mới, thành công mới trong tương lai.",
   },
   {
     id: "romantic",
